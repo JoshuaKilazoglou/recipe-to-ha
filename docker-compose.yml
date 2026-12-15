@@ -1,0 +1,10 @@
+services:
+  recipe-to-ha:
+    build: .
+    container_name: recipe-to-ha
+    env_file: .env
+    ports:
+      - "8099:8099"
+    volumes:
+      - ./data:/data
+    restart: unless-stopped
