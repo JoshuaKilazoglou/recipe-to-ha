@@ -5,6 +5,7 @@ import sys
 import tempfile
 import threading
 import unittest
+import urllib.error
 import urllib.parse
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -147,7 +148,7 @@ class EndToEnd(unittest.TestCase):
     def test_name_search_pick_review_add(self):
         page = self.get("/search?q=chicken+chasseur")
         self.assertIn("Pick a recipe", page)
-        self.assertIn("/recipe?url=https%3A%2F%2Fwww.recipetineats.com%2Fchicken-chasseur%2F", page)
+        self.assertIn("href='recipe?url=https%3A%2F%2Fwww.recipetineats.com%2Fchicken-chasseur%2F'", page)
 
         page = self.get("/recipe?url=" + urllib.parse.quote(CHASSEUR_URL, safe=""))
         self.assertIn("Untick what you already have", page)
@@ -199,6 +200,51 @@ class EndToEnd(unittest.TestCase):
         status, body = a.add({"count": ["1"], "text0": ["Eggs"], "key0": ["egg"], "pick": ["0"]})
         self.assertEqual(status, 502)
         self.assertIn(b"didn't go through", body)
+
+
+class AddonTests(unittest.TestCase):
+    """Behaviour when running as a Home Assistant add-on behind ingress."""
+
+    def test_pages_use_only_relative_links(self):
+        import re
+        a = app.App(None, app.Pantry(os.devnull + "/none.json"), getter=fake_getter)
+        pages = [a.home({})[1], a.search({"q": ["chicken chasseur"]})[1], a.recipe({"url": [CHASSEUR_URL]})[1],
+                 a.add({"count": ["0"]})[1]]
+        for body in pages:
+            links = re.findall(r"(?:href|action|src)=['\"]?([^'\" >]+)", body.decode())
+            for link in links:
+                self.assertFalse(link.startswith("/"), f"absolute link {link} breaks under ingress")
+
+    def test_options_and_supervisor_api(self):
+        with tempfile.TemporaryDirectory() as d:
+            p = os.path.join(d, "options.json")
+            with open(p, "w") as f:
+                json.dump({"todo_entity": "todo.groceries", "include_quantities": False}, f)
+            os.environ["SUPERVISOR_TOKEN"] = "sup-token"
+            try:
+                self.assertEqual(app.addon_options(p)["todo_entity"], "todo.groceries")
+                real = app.addon_options
+                app.addon_options = lambda path=p: real(path)
+                a = app.app_from_env()
+            finally:
+                app.addon_options = real
+                del os.environ["SUPERVISOR_TOKEN"]
+            self.assertEqual(a.ha.base, "http://supervisor/core")
+            self.assertEqual(a.ha.token, "sup-token")
+            self.assertEqual(a.ha.entity, "todo.groceries")
+            self.assertFalse(a.include_qty)
+        self.assertIsNone(app.addon_options("/nonexistent"))  # no SUPERVISOR_TOKEN -> not an add-on
+
+    def test_rejects_requests_not_from_ingress(self):
+        a = app.App(None, app.Pantry(os.devnull + "/none.json"), getter=fake_getter)
+        srv = ThreadingHTTPServer(("127.0.0.1", 0), app.make_handler(a, only_from="172.30.32.2"))
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        try:
+            with self.assertRaises(urllib.error.HTTPError) as cm:
+                urllib.request.urlopen(f"http://127.0.0.1:{srv.server_port}/")
+            self.assertEqual(cm.exception.code, 403)
+        finally:
+            srv.shutdown()
 
 
 if __name__ == "__main__":

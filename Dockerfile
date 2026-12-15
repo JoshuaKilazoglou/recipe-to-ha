@@ -1,6 +1,6 @@
 FROM python:3.12-alpine
 WORKDIR /app
-COPY app.py .
+COPY recipe_to_ha/app.py .
 ENV PORT=8099 DATA_DIR=/data PYTHONUNBUFFERED=1
 VOLUME /data
 EXPOSE 8099

@@ -24,7 +24,24 @@ It reads the WP Recipe Maker recipe card (amount, unit, name, notes and section
 headings are separate fields there) and falls back to the page's schema.org
 Recipe data if the card isn't found. Only recipetineats.com pages are fetched.
 
-## Setup
+## Install as a Home Assistant add-on (recommended)
+
+This puts **Recipes** in Home Assistant's sidebar. It works at home and over
+Nabu Casa, uses HA's own login, and needs no token.
+
+1. In Home Assistant: **Settings → Apps → Install app**, then the top-right
+   menu → **Repositories**. (On older versions: Settings → Add-ons → Add-on Store.)
+2. Add `https://github.com/JoshuaKilazoglou/recipe-to-ha` and press **Add**.
+3. Find **Recipe to Shopping List** in the store, press **Install**, then **Start**.
+   Turn on **Show in sidebar**.
+4. If your list isn't `todo.shopping_list`, change **todo_entity** on the
+   **Configuration** tab and restart the add-on.
+
+Updates: bump `version` in `recipe_to_ha/config.yaml` and push. HA then offers the
+update, and you install it with one click.
+
+## Run it on its own (container or LXC)
+
 
 You need: somewhere on your network to run a small container (your Proxmox box,
 an LXC with Docker, or any machine with Python 3.9+), and your HA to-do entity
@@ -179,6 +196,4 @@ Edit `data/pantry.json` by hand to remove a staple.
 
 - iOS Shortcut / Android share target: share a RecipeTin Eats page from the
   browser straight into the review screen (`/search?q=<url>`).
-- Package as a Home Assistant add-on with Ingress, so it lives in HA's sidebar with
-  HA's login and no token to manage.
 - Other recipe sites: most use the same recipe card plugin or schema.org data.
